@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>国際小包引受条件検索</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; background-color: #f2f2f7; color: #333; padding: 20px 15px; margin: 0; }
+        h2 { text-align: center; font-size: 20px; color: #1c1c1e; margin-bottom: 20px; }
+        
+        .card { background-color: #ffffff; border-radius: 12px; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 15px; }
+        label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 10px; color: #666; }
+        
+        .select-wrapper { position: relative; width: 100%; }
+        select { 
+            width: 100%; padding: 16px 40px 16px 16px; font-size: 18px; 
+            font-weight: bold; border: 2px solid #007aff; border-radius: 12px; 
+            background-color: #ffffff; color: #1c1c1e; appearance: none; -webkit-appearance: none;
+            cursor: pointer;
+        }
+        .select-wrapper::after {
+            content: '▼'; position: absolute; top: 50%; right: 15px; 
+            transform: translateY(-50%); color: #007aff; pointer-events: none; font-size: 14px;
+        }
+
+        .helper-text { font-size: 13px; color: #333; margin-top: 12px; line-height: 1.4; }
+
+        #resultArea { display: none; margin-top: 20px; }
+        .country-title { font-size: 26px; font-weight: bold; text-align: center; color: #1c1c1e; margin-bottom: 5px; }
+        
+        .status-badge { display: inline-block; font-size: 12px; padding: 4px 10px; border-radius: 12px; margin-bottom: 15px; text-align: center; font-weight: bold; }
+        .badge-exception { background-color: #ff9800; color: white; }
+        .badge-standard { background-color: #4caf50; color: white; }
+        
+        .method-card { border-radius: 10px; padding: 15px; margin-bottom: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); position: relative; overflow: hidden; }
+        .method-ems { background-color: #fff3e0; border-left: 5px solid #ff9800; }
+        .method-ems .method-title { color: #ef6c00; }
+        .method-air { background-color: #e3f2fd; border-left: 5px solid #1976d2; }
+        .method-air .method-title { color: #1976d2; }
+        .method-surface { background-color: #e8f5e9; border-left: 5px solid #388e3c; }
+        .method-surface .method-title { color: #388e3c; }
+        
+        .method-title { font-size: 18px; font-weight: bold; margin-bottom: 10px; border-bottom: 1px solid rgba(0,0,0,0.1); padding-bottom: 5px; }
+        .data-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 15px; }
+        .data-label { color: #555; }
+        .data-value { font-weight: bold; color: #000; font-size: 17px; }
+        
+        .discontinued-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.85); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: bold; color: #d32f2f; z-index: 10; }
+        .note { font-size: 12px; color: #666; margin-top: 15px; text-align: center; background: #e5e5ea; padding: 10px; border-radius: 8px; }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeInUp 0.4s ease-out forwards 1; }
+
+        .link-container { display: flex; flex-direction: column; gap: 12px; align-items: center; margin-top: 25px; }
+        .link-btn { display: inline-block; color: white; padding: 14px 24px; border-radius: 25px; text-decoration: none; font-weight: bold; font-size: 15px; width: 85%; text-align: center; transition: transform 0.1s, opacity 0.2s; }
+        .link-btn:active { transform: scale(0.96); }
+        .btn-ems { background-color: #ff9800; box-shadow: 0 4px 6px rgba(255, 152, 0, 0.3); }
+        .btn-air-surface { background-color: #1976d2; box-shadow: 0 4px 6px rgba(25, 118, 210, 0.3); }
+    </style>
+</head>
+<body>
+
+    <h2>📦 国際小包引受条件検索</h2>
+
+    <div class="card">
+        <label>🔍 国・地域名を選択（発送先トップ50）</label>
+        <div class="select-wrapper">
+            <select id="countrySelect" onchange="searchBySelect()">
+                <option value="" disabled selected>タップして選択してください</option>
+            </select>
+        </div>
+        <div class="helper-text">
+            ※標準規定（1.5m 3.0m 30kg）と異なる数値は<span style="color:red; font-weight:bold;">赤色</span>で表示されます。
+        </div>
+    </div>
+
+    <div id="resultArea">
+        <div style="text-align: center;">
+            <div class="country-title" id="displayCountry">--</div>
+            <div id="statusBadge" class="status-badge"></div>
+        </div>
+        
+        <div class="method-card method-ems" id="cardEms">
+            <div class="method-title">EMS</div>
+            <div class="data-row"><span class="data-label">一番長い辺</span><span class="data-value" id="emsLength">-</span></div>
+            <div class="data-row"><span class="data-label">長さ＋胴回り</span><span class="data-value" id="emsGirth">-</span></div>
+            <div class="data-row"><span class="data-label">最大重量</span><span class="data-value" id="emsWeight">-</span></div>
+        </div>
+
+        <div class="method-card method-air" id="cardAir">
+            <div class="method-title">航空便（国際小包）</div>
+            <div class="data-row"><span class="data-label">一番長い辺</span><span class="data-value" id="airLength">-</span></div>
+            <div class="data-row"><span class="data-label">長さ＋胴回り</span><span class="data-value" id="airGirth">-</span></div>
+            <div class="data-row"><span class="data-label">最大重量</span><span class="data-value" id="airWeight">-</span></div>
+        </div>
+
+        <div class="method-card method-surface" id="cardSurface">
+            <div class="method-title">船便（国際小包）</div>
+            <div class="data-row"><span class="data-label">一番長い辺</span><span class="data-value" id="surfaceLength">-</span></div>
+            <div class="data-row"><span class="data-label">長さ＋胴回り</span><span class="data-value" id="surfaceGirth">-</span></div>
+            <div class="data-row"><span class="data-label">最大重量</span><span class="data-value" id="surfaceWeight">-</span></div>
+        </div>
+
+        <div class="note">
+            <b>【胴回りの計算式】</b><br>( 一番長い辺以外の2辺の合計 ) × 2
+        </div>
+
+        <div class="link-container">
+            <a href="https://www.post.japanpost.jp/int/ems/size/index.html" class="link-btn btn-ems" onclick="playClickSound()">
+                🔗 EMSの制限一覧を見る (公式)
+            </a>
+            <a href="https://www.post.japanpost.jp/cgi-kokusai/index_ja.php" class="link-btn btn-air-surface" onclick="playClickSound()">
+                🔗 航空・船便の制限一覧を見る (公式)
+            </a>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 🎵 オーディオ（ピコピコ国歌 - 長め＆自動計算版）
+        // ==========================================
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+        let currentOscillators = [];
+
+        function initAudio() {
+            if (!audioCtx) { audioCtx = new AudioContext(); }
+            if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+        }
+
+        function stopAllSounds() {
+            currentOscillators.forEach(osc => { try { osc.stop(); } catch(e) {} });
+            currentOscillators = [];
+        }
+
+        function playTone(freq, duration, delay) {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.value = freq;
+            
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime + delay);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.start(audioCtx.currentTime + delay);
+            osc.stop(audioCtx.currentTime + delay + duration);
+            
+            currentOscillators.push(osc);
+        }
+
+        // ▼ 音符の配列を自動で時間計算して再生する関数
+        function playMelody(notes) {
+            stopAllSounds();
+            let currentTime = 0;
+            notes.forEach(note => {
+                if (note.f > 0) {
+                    playTone(note.f, note.d * 0.9, currentTime);
+                }
+                currentTime += note.d; 
+            });
+        }
+
+        function playSelectSound() { playMelody([{f: 880, d: 0.1}]); }
+        function playClickSound() { playMelody([{f: 783.99, d: 0.1}, {f: 1046.50, d: 0.2}]); }
+
+        // 🇺🇸 アメリカ（The Star-Spangled Banner）
+        function playUSAAnthem() {
+            playMelody([
+                {f:392, d:0.3}, {f:329.6, d:0.15}, {f:261.6, d:0.45},
+                {f:329.6, d:0.3}, {f:392, d:0.3}, {f:523.3, d:0.6},
+                {f:659.3, d:0.3}, {f:587.3, d:0.15}, {f:523.3, d:0.3},
+                {f:329.6, d:0.3}, {f:370, d:0.3}, {f:392, d:0.6},
+                {f:392, d:0.15}, {f:392, d:0.15}, {f:659.3, d:0.45},
+                {f:587.3, d:0.15}, {f:523.3, d:0.3}, {f:493.9, d:0.3},
+                {f:440, d:0.3}, {f:493.9, d:0.3}, {f:523.3, d:0.6}
+            ]);
+        }
+
+        // 🇬🇧 イギリス（God Save the King）
+        function playUKAnthem() {
+            playMelody([
+                {f:392, d:0.4}, {f:392, d:0.4}, {f:440, d:0.4},
+                {f:370, d:0.6}, {f:392, d:0.2}, {f:440, d:0.4},
+                {f:493.9, d:0.4}, {f:493.9, d:0.4}, {f:523.3, d:0.4},
+                {f:493.9, d:0.6}, {f:440, d:0.2}, {f:392, d:0.4},
+                {f:440, d:0.4}, {f:392, d:0.4}, {f:370, d:0.4}, {f:392, d:0.8}
+            ]);
+        }
+
+        // 🇫🇷 フランス（La Marseillaise）
+        function playFranceAnthem() {
+            playMelody([
+                {f:392, d:0.4}, {f:392, d:0.2}, {f:392, d:0.2},
+                {f:523.3, d:0.6}, {f:523.3, d:0.2},
+                {f:587.3, d:0.6}, {f:587.3, d:0.2},
+                {f:784, d:0.6}, {f:659.3, d:0.2}, {f:523.3, d:0.6},
+                {f:523.3, d:0.2}, {f:493.9, d:0.2}, {f:440, d:0.2}, {f:392, d:0.6}
+            ]);
+        }
+
+        // 🇨🇳 中国（義勇軍進行曲）
+        function playChinaAnthem() {
+            playMelody([
+                {f:392, d:0.2}, {f:523.3, d:0.4}, {f:523.3, d:0.2}, {f:523.3, d:0.2},
+                {f:659.3, d:0.4}, {f:659.3, d:0.2}, {f:659.3, d:0.2},
+                {f:784, d:0.4}, {f:784, d:0.4},
+                {f:523.3, d:0.2}, {f:587.3, d:0.2}, {f:659.3, d:0.2}, {f:392, d:0.2}, {f:523.3, d:0.6},
+                {f:523.3, d:0.2}, {f:523.3, d:0.2}, {f:523.3, d:0.6}
+            ]);
+        }
+
+        // 🇩🇪 ドイツ（歓喜の歌）
+        function playGermanyAnthem() {
+            playMelody([
+                {f:329.6, d:0.3}, {f:329.6, d:0.3}, {f:349.2, d:0.3}, {f:392, d:0.3},
+                {f:392, d:0.3}, {f:349.2, d:0.3}, {f:329.6, d:0.3}, {f:293.7, d:0.3},
+                {f:261.6, d:0.3}, {f:261.6, d:0.3}, {f:293.7, d:0.3}, {f:329.6, d:0.3},
+                {f:329.6, d:0.45}, {f:293.7, d:0.15}, {f:293.7, d:0.6},
+                {f:329.6, d:0.3}, {f:329.6, d:0.3}, {f:349.2, d:0.3}, {f:392, d:0.3},
+                {f:392, d:0.3}, {f:349.2, d:0.3}, {f:329.6, d:0.3}, {f:293.7, d:0.3},
+                {f:261.6, d:0.3}, {f:261.6, d:0.3}, {f:293.7, d:0.3}, {f:329.6, d:0.3},
+                {f:293.7, d:0.45}, {f:261.6, d:0.15}, {f:261.6, d:0.6}
+            ]);
+        }
+
+        // 🇧🇷 ブラジル（Hino Nacional Brasileiro - サビ）
+        function playBrazilAnthem() {
+            playMelody([
+                {f:523.3, d:0.3}, {f:523.3, d:0.15}, {f:493.9, d:0.15}, {f:440, d:0.15}, {f:392, d:0.45},
+                {f:349.2, d:0.15}, {f:329.6, d:0.15}, {f:293.7, d:0.15}, {f:261.6, d:0.6},
+                {f:329.6, d:0.3}, {f:392, d:0.3}, {f:523.3, d:0.6},
+                {f:440, d:0.3}, {f:349.2, d:0.15}, {f:293.7, d:0.15}, {f:261.6, d:0.6}
+            ]);
+        }
+
+        // ==========================================
+        // 📦 データ・画面切り替えのプログラム
+        // ==========================================
+        const defaultRule = { weight: 30, length: 1.50, girth: 3.00 };
+
+        const rankingCountries = [
+            "中国", "アメリカ", "台湾", "韓国", "香港", "タイ", "オーストラリア", "ベトナム", "イギリス", "シンガポール",
+            "カナダ", "ドイツ", "フランス", "フィリピン", "マレーシア", "インドネシア", "イタリア", "ニュージーランド", "メキシコ", "ブラジル",
+            "スペイン", "オランダ", "スイス", "インド", "ベルギー", "スウェーデン", "アラブ首長国連邦", "ポーランド", "カンボジア", "ペルー",
+            "トルコ", "オーストリア", "アイルランド", "フィンランド", "デンマーク", "チェコ", "ポルトガル", "イスラエル", "ハンガリー", "アルゼンチン",
+            "南アフリカ", "ノルウェー", "チリ", "サウジアラビア", "スリランカ", "ミャンマー", "ラオス", "モンゴル", "パラグアイ", "リトアニア"
+        ];
+
+        const emsExceptions = {
+            "中国": { weight: 30, length: 1.80, girth: 3.00 }, 
+            "アメリカ": { weight: 30, length: 1.50, girth: 2.75 },
+            "マカオ": { weight: 30, length: 1.05, girth: 2.00 },
+            "フィリピン": { weight: 20, length: 1.50, girth: 3.00 },
+            "オーストラリア": { weight: 20, length: 1.05, girth: 3.00 },
+            "アルゼンチン": { weight: 20, length: 1.05, girth: 2.00 },
+            "ドイツ": { weight: 30, length: 1.05, girth: 2.00 },
+            "スペイン": { weight: 30, length: 1.05, girth: 2.00 },
+            "アラブ首長国連邦": { weight: 30, length: 1.05, girth: 2.00 },
+            "デンマーク": { weight: 20, length: 1.05, girth: 2.00 },
+            "モンゴル": { weight: 30, length: 1.50, girth: 3.00 },
+            "オランダ": { weight: 23, length: 1.50, girth: 3.00 },
+            "スウェーデン": { weight: 20, length: 1.50, girth: 3.00 },
+            "ポーランド": { weight: 20, length: 1.50, girth: 3.00 }
+        };
+
+        const airExceptions = {
+            "韓国": { weight: 20, length: 1.05, girth: 2.00 },
+            "フランス": { weight: 30, length: 1.05, girth: 2.00 },
+            "アメリカ": { weight: 30, length: 1.05, girth: 2.00 },
+            "フィリピン": { weight: 20, length: 1.50, girth: 3.00 },
+            "オーストラリア": { weight: 20, length: 1.05, girth: 2.00 },
+            "ブラジル": { weight: 30, length: 1.05, girth: 2.00 },
+            "ドイツ": { weight: 30, length: 1.05, girth: 2.00 },
+            "スペイン": { weight: 30, length: 1.05, girth: 2.00 },
+            "ネパール": { weight: 20, length: 1.05, girth: 2.00 },
+            "デンマーク": { weight: 20, length: 1.05, girth: 2.00 },
+            "オランダ": { weight: 23, length: 1.50, girth: 3.00 },
+            "インド": { weight: 20, length: 1.05, girth: 2.00 },
+            "スウェーデン": { weight: 20, length: 1.05, girth: 2.00 },
+            "アラブ首長国連邦": { weight: 30, length: 1.05, girth: 2.00 },
+            "ポーランド": { weight: 20, length: 1.50, girth: 3.00 },
+            "イスラエル": { weight: 20, length: 1.50, girth: 3.00 },
+            "ハンガリー": { weight: 20, length: 1.50, girth: 3.00 },
+            "アルゼンチン": { weight: 20, length: 1.05, girth: 2.00 },
+            "南アフリカ": { weight: 10, length: 1.05, girth: 1.80 },
+            "サウジアラビア": { weight: 30, length: 1.05, girth: 2.00 },
+            "スリランカ": { weight: 30, length: 1.05, girth: 2.00 },
+            "ミャンマー": { weight: 2, length: 1.05, girth: 2.00 },
+            "ラオス": { weight: 30, length: 1.05, girth: 2.00 },
+            "パラグアイ": { weight: 10, length: 1.05, girth: 2.00 }
+        };
+
+        const surfaceExceptions = {
+            "韓国": { weight: 20, length: 1.05, girth: 2.00 },
+            "フランス": { weight: 30, length: 1.05, girth: 2.00 },
+            "アメリカ": { weight: 30, length: 1.05, girth: 2.00 },
+            "フィリピン": { weight: 20, length: 1.50, girth: 3.00 }, 
+            "オーストラリア": { weight: 20, length: 1.05, girth: 2.00 },
+            "ドイツ": { weight: 30, length: 1.05, girth: 2.00 },
+            "スペイン": { weight: 30, length: 1.05, girth: 2.00 },
+            "ブラジル": { weight: 30, length: 1.05, girth: 2.00 },
+            "デンマーク": { weight: 20, length: 1.05, girth: 2.00 },
+            "メキシコ": "STOP",
+            "アルゼンチン": "STOP",
+            "チリ": "STOP",
+            "モンゴル": "STOP",
+            "パラグアイ": "STOP",
+            "オランダ": { weight: 23, length: 1.50, girth: 3.00 },
+            "インド": { weight: 20, length: 1.05, girth: 2.00 },
+            "スウェーデン": { weight: 20, length: 1.05, girth: 2.00 },
+            "アラブ首長国連邦": { weight: 30, length: 1.05, girth: 2.00 },
+            "ポーランド": { weight: 20, length: 1.50, girth: 3.00 },
+            "イスラエル": { weight: 20, length: 1.50, girth: 3.00 },
+            "ハンガリー": { weight: 20, length: 1.50, girth: 3.00 },
+            "南アフリカ": { weight: 10, length: 1.05, girth: 1.80 },
+            "サウジアラビア": { weight: 30, length: 1.05, girth: 2.00 },
+            "スリランカ": { weight: 30, length: 1.05, girth: 2.00 },
+            "ミャンマー": { weight: 2, length: 1.05, girth: 2.00 },
+            "ラオス": { weight: 30, length: 1.50, girth: 3.00 }
+        };
+
+        window.onload = function() {
+            const select = document.getElementById('countrySelect');
+            rankingCountries.forEach((country, index) => {
+                let option = document.createElement('option');
+                option.value = country;
+                option.text = `${index + 1}. ${country}`;
+                select.appendChild(option);
+            });
+        };
+
+        function updateField(prefix, type, value) {
+            const el = document.getElementById(`${prefix}${type}`);
+            let standardValue, unit, displayValue;
+            if (type === 'Weight') { standardValue = 30; unit = 'kg'; displayValue = value; }
+            else if (type === 'Length') { standardValue = 1.50; unit = 'm'; displayValue = value.toFixed(2); }
+            else if (type === 'Girth') { standardValue = 3.00; unit = 'm'; displayValue = value.toFixed(2); }
+            el.textContent = `${displayValue} ${unit} まで`;
+            if (value !== standardValue) { el.style.color = '#e53935'; } else { el.style.color = '#000'; }
+        }
+
+        function setStop(cardId) {
+            const card = document.getElementById(cardId);
+            const overlay = document.createElement('div');
+            overlay.className = 'discontinued-overlay';
+            overlay.innerText = '× 引受停止';
+            card.appendChild(overlay);
+        }
+
+        function searchBySelect() {
+            const select = document.getElementById('countrySelect');
+            const query = select.value;
+            if (!query) return;
+
+            switch(query) {
+                case "アメリカ": playUSAAnthem(); break;
+                case "イギリス": playUKAnthem(); break;
+                case "フランス": playFranceAnthem(); break;
+                case "中国": playChinaAnthem(); break;
+                case "ドイツ": playGermanyAnthem(); break;
+                case "ブラジル": playBrazilAnthem(); break;
+                default: playSelectSound(); break;
+            }
+
+            document.querySelectorAll('.discontinued-overlay').forEach(el => el.remove());
+
+            const ems = emsExceptions[query] || defaultRule;
+            const air = airExceptions[query] || defaultRule;
+            const surface = surfaceExceptions[query] || defaultRule;
+
+            document.getElementById('displayCountry').textContent = `📍 ${query}`;
+
+            const isExceptionData = (emsExceptions[query] && (ems.weight !== 30 || ems.length !== 1.50 || ems.girth !== 3.00)) || 
+                                    (airExceptions[query] && (air.weight !== 30 || air.length !== 1.50 || air.girth !== 3.00)) ||
+                                    (surfaceExceptions[query] && surface !== "STOP" && (surface.weight !== 30 || surface.length !== 1.50 || surface.girth !== 3.00));
+
+            const statusBadge = document.getElementById('statusBadge');
+            if (isExceptionData) {
+                statusBadge.textContent = "例外規定データ適用";
+                statusBadge.className = "status-badge badge-exception";
+            } else {
+                statusBadge.textContent = "標準規定（1.5m 3.0m 30kg）適用";
+                statusBadge.className = "status-badge badge-standard";
+            }
+
+            updateField('ems', 'Length', ems.length);
+            updateField('ems', 'Girth', ems.girth);
+            updateField('ems', 'Weight', ems.weight);
+            updateField('air', 'Length', air.length);
+            updateField('air', 'Girth', air.girth);
+            updateField('air', 'Weight', air.weight);
+
+            if (surface === "STOP") {
+                setStop('cardSurface');
+            } else {
+                updateField('surface', 'Length', surface.length);
+                updateField('surface', 'Girth', surface.girth);
+                updateField('surface', 'Weight', surface.weight);
+            }
+
+            const resultArea = document.getElementById('resultArea');
+            resultArea.classList.remove('animate-fade-in');
+            void resultArea.offsetWidth; 
+            resultArea.classList.add('animate-fade-in');
+
+            resultArea.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
